@@ -10,17 +10,19 @@
 body{margin:0;background:#080810;color:white;font-family:Arial;overflow:hidden}
 canvas{display:block}
 #ui{position:fixed;inset:0;pointer-events:none}
-header{display:flex;justify-content:space-between;padding:18px;font-weight:bold}
-h1{font-size:25px;letter-spacing:3px;margin:0}
+header{display:flex;justify-content:space-between;padding:15px;font-weight:bold}
+h1{font-size:23px;letter-spacing:3px;margin:0}
 h1 span{color:#a879ff}
-.stats{display:flex;gap:8px}
-.stats div{background:#171522dd;padding:10px;border-radius:10px}
+.stats{display:flex;gap:7px}
+.stats div{background:#171522dd;padding:9px;border-radius:10px;font-size:13px}
 #menu{position:absolute;inset:0;background:#080810bb;display:grid;place-items:center;pointer-events:auto}
-.box{background:#171522;padding:25px;border:1px solid #ffffff25;border-radius:20px;text-align:center;width:85%;max-width:350px}
-button{border:0;border-radius:12px;padding:14px 20px;background:#a879ff;color:#100b18;font-weight:bold;margin:5px}
-#shop{position:absolute;bottom:15px;left:50%;transform:translateX(-50%);pointer-events:auto;white-space:nowrap}
-#shop button{padding:10px}
-#hint{position:absolute;bottom:75px;width:100%;text-align:center;color:#bbb;font-size:12px}
+.box{background:#171522;padding:24px;border:1px solid #ffffff25;border-radius:20px;text-align:center;width:85%;max-width:350px}
+button{border:0;border-radius:12px;padding:13px 18px;background:#a879ff;color:#100b18;font-weight:bold;margin:4px}
+#shop{position:absolute;bottom:12px;left:50%;transform:translateX(-50%);pointer-events:auto;white-space:nowrap}
+#shop button{padding:9px;font-size:12px}
+#hint{position:absolute;bottom:65px;width:100%;text-align:center;color:#bbb;font-size:12px}
+#touch{position:absolute;bottom:105px;left:0;width:100%;display:flex;justify-content:space-around;pointer-events:auto}
+#touch button{opacity:.7;background:#29223c;color:white}
 </style>
 </head>
 <body>
@@ -33,7 +35,13 @@ button{border:0;border-radius:12px;padding:14px 20px;background:#a879ff;color:#1
 </div>
 </header>
 
-<div id="hint">Glisse ← → pour bouger • ↑ sauter • ↓ glisser</div>
+<div id="hint">← → Changer de voie • ↑ Sauter • ↓ Glisser</div>
+<div id="touch">
+<button onclick="move(-1)">◀</button>
+<button onclick="doJump()">▲</button>
+<button onclick="doSlide()">▼</button>
+<button onclick="move(1)">▶</button>
+</div>
 
 <div id="shop">
 <button onclick="buy('violet',0)">Violet</button>
@@ -54,142 +62,184 @@ button{border:0;border-radius:12px;padding:14px 20px;background:#a879ff;color:#1
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
 <script>
 const scene=new THREE.Scene();
-scene.background=new THREE.Color(0x090914);
-scene.fog=new THREE.Fog(0x090914,30,110);
+scene.background=new THREE.Color(0x10101e);
+scene.fog=new THREE.Fog(0x10101e,35,115);
 
-const camera=new THREE.PerspectiveCamera(65,innerWidth/innerHeight,.1,150);
-camera.position.set(0,5,9);
-camera.lookAt(0,1,-8);
+const camera=new THREE.PerspectiveCamera(65,innerWidth/innerHeight,.1,180);
+camera.position.set(0,5.5,10);
+camera.lookAt(0,1,-9);
 
 const renderer=new THREE.WebGLRenderer({antialias:true});
 renderer.setSize(innerWidth,innerHeight);
-renderer.setPixelRatio(Math.min(devicePixelRatio,2));
+renderer.setPixelRatio(Math.min(devicePixelRatio,1.7));
 document.body.appendChild(renderer.domElement);
 
 scene.add(new THREE.HemisphereLight(0xffffff,0x292044,2));
 
-const light=new THREE.DirectionalLight(0xffffff,2);
-light.position.set(-5,10,5);
-scene.add(light);
+const sun=new THREE.DirectionalLight(0xffffff,2);
+sun.position.set(-5,12,8);
+scene.add(sun);
 
-// ROUTE
-const road=new THREE.Mesh(
-new THREE.BoxGeometry(8,.2,120),
-new THREE.MeshStandardMaterial({color:0x171625})
-);
-road.position.set(0,-.15,-45);
+const mat=(color,metalness=0,roughness=.7)=>new THREE.MeshStandardMaterial({color,metalness,roughness});
+
+const purple=mat(0x9c6cff,.35);
+const metal=mat(0x8990a4,.8,.3);
+const dark=mat(0x222334);
+const roadMat=mat(0x292735);
+const gold=mat(0xffd45e,.6,.25);
+
+// SOL
+const road=new THREE.Mesh(new THREE.BoxGeometry(8,.3,180),roadMat);
+road.position.set(0,-.2,-75);
 scene.add(road);
 
-// RAILS DES TROIS VOIES
-const railMaterial=new THREE.MeshStandardMaterial({
-color:0x999baa,metalness:.8,roughness:.3
-});
-
+// VOIES ET RAILS
 for(let lane=-1;lane<=1;lane++){
 let x=lane*2;
-
 for(let side of [-.65,.65]){
-let rail=new THREE.Mesh(
-new THREE.BoxGeometry(.12,.12,120),railMaterial
-);
-rail.position.set(x+side,-.02,-45);
+let rail=new THREE.Mesh(new THREE.BoxGeometry(.12,.12,180),metal);
+rail.position.set(x+side,-.02,-75);
 scene.add(rail);
 }
+}
 
-for(let z=-100;z<15;z+=2){
-let sleeper=new THREE.Mesh(
-new THREE.BoxGeometry(1.7,.12,.25),
-new THREE.MeshStandardMaterial({color:0x493b32})
-);
-sleeper.position.set(x,-.1,z);
-scene.add(sleeper);
+const sleepers=[];
+for(let z=-160;z<20;z+=2){
+for(let lane=-1;lane<=1;lane++){
+let s=new THREE.Mesh(new THREE.BoxGeometry(1.7,.1,.25),mat(0x625044));
+s.position.set(lane*2,-.12,z);
+scene.add(s);
+sleepers.push(s);
 }
 }
 
 // LIGNES LUMINEUSES
 const lines=[];
-for(let z=-90;z<10;z+=5){
+for(let z=-150;z<15;z+=5){
 for(let x of [-1.33,1.33]){
-let m=new THREE.Mesh(
-new THREE.BoxGeometry(.045,.025,2.2),
-new THREE.MeshBasicMaterial({color:0x9272ce})
-);
-m.position.set(x,-.02,z);
+let m=new THREE.Mesh(new THREE.BoxGeometry(.04,.03,2.2),new THREE.MeshBasicMaterial({color:0x9d73ff}));
+m.position.set(x,-.01,z);
 scene.add(m);
 lines.push(m);
 }
 }
 
-// BORDS
-for(let x of [-4.2,4.2]){
-let rail=new THREE.Mesh(
-new THREE.BoxGeometry(.25,.5,120),
-new THREE.MeshStandardMaterial({color:0x38265d})
+// DÉCOR URBAIN
+const scenery=[];
+
+function building(x,z){
+let g=new THREE.Group();
+let h=5+Math.random()*12;
+let w=2+Math.random()*3;
+
+let b=new THREE.Mesh(
+new THREE.BoxGeometry(w,h,3+Math.random()*3),
+mat([0x343448,0x414157,0x292c40,0x51465f][Math.floor(Math.random()*4)])
 );
-rail.position.set(x,.1,-45);
-scene.add(rail);
+b.position.y=h/2;
+g.add(b);
+
+// Fenêtres
+for(let y=1.3;y<h-1;y+=1.5){
+for(let side of [-1,1]){
+let win=new THREE.Mesh(
+new THREE.BoxGeometry(.45,.55,.04),
+mat(Math.random()>.5?0x8e77c4:0x536d8d,.2,.3)
+);
+win.position.set(side*(w/2+.02),y,1.1);
+g.add(win);
+}
 }
 
-// PORTIQUES MÉTALLIQUES
+// Toit
+let roof=new THREE.Mesh(new THREE.BoxGeometry(w+.2,.2,3.2),dark);
+roof.position.y=h+.1;
+g.add(roof);
+
+g.position.set(x,0,z);
+scene.add(g);
+return g;
+}
+
+function lamp(x,z){
+let g=new THREE.Group();
+let pole=new THREE.Mesh(new THREE.CylinderGeometry(.07,.1,4,8),metal);
+pole.position.y=2;
+g.add(pole);
+
+let arm=new THREE.Mesh(new THREE.BoxGeometry(.9,.08,.08),metal);
+arm.position.set(x>0?-.4:.4,3.8,0);
+g.add(arm);
+
+let glow=new THREE.Mesh(new THREE.SphereGeometry(.22,10,10),new THREE.MeshBasicMaterial({color:0xb89aff}));
+glow.position.set(x>0?-.8:.8,3.75,0);
+g.add(glow);
+
+g.position.set(x,0,z);
+scene.add(g);
+return g;
+}
+
+function fence(x,z){
+let g=new THREE.Group();
+for(let i=-2;i<=2;i++){
+let p=new THREE.Mesh(new THREE.BoxGeometry(.09,1.3,.09),metal);
+p.position.set(i*.65,.65,0);
+g.add(p);
+}
+let bar=new THREE.Mesh(new THREE.BoxGeometry(3, .1,.1),purple);
+bar.position.y=1.1;
+g.add(bar);
+g.position.set(x,0,z);
+scene.add(g);
+return g;
+}
+
+for(let z=-155;z<15;z+=12){
+for(let side of [-1,1]){
+let x=side*(6+Math.random()*2);
+scenery.push(building(x,z));
+if(Math.random()>.35)scenery.push(lamp(side*4.8,z-3));
+if(Math.random()>.5)scenery.push(fence(side*4.7,z+5));
+}
+}
+
+// PORTIQUES
 const gantries=[];
-
-function createGantries(){
-for(let z=-100;z<15;z+=22){
-let group=new THREE.Group();
-
-const metal=new THREE.MeshStandardMaterial({
-color:0x777b91,metalness:.75,roughness:.35
-});
-
-for(let x of [-3.8,3.8]){
-let pole=new THREE.Mesh(
-new THREE.BoxGeometry(.18,5,.18),metal
-);
-pole.position.set(x,2.4,0);
-group.add(pole);
+for(let z=-150;z<15;z+=25){
+let g=new THREE.Group();
+for(let x of [-4,4]){
+let p=new THREE.Mesh(new THREE.BoxGeometry(.16,5,.16),metal);
+p.position.set(x,2.5,0);
+g.add(p);
+}
+let top=new THREE.Mesh(new THREE.BoxGeometry(8,.18,.2),metal);
+top.position.y=4.9;
+g.add(top);
+let neon=new THREE.Mesh(new THREE.BoxGeometry(7.5,.07,.08),new THREE.MeshBasicMaterial({color:0x9c70ff}));
+neon.position.y=4.65;
+g.add(neon);
+g.position.z=z;
+scene.add(g);
+gantries.push(g);
 }
 
-let top=new THREE.Mesh(
-new THREE.BoxGeometry(7.7,.18,.2),metal
-);
-top.position.y=4.8;
-group.add(top);
-
-let lightBar=new THREE.Mesh(
-new THREE.BoxGeometry(7,.06,.08),
-new THREE.MeshBasicMaterial({color:0x9c70ff})
-);
-lightBar.position.y=4.55;
-group.add(lightBar);
-
-group.position.z=z;
-scene.add(group);
-gantries.push(group);
-}
-}
-createGantries();
-
-// JOUEUR
+// JOUEUR NINJA
 const player=new THREE.Group();
 
-const body=new THREE.Mesh(
-new THREE.BoxGeometry(.65,.9,.45),
-new THREE.MeshStandardMaterial({color:0xa879ff})
-);
+const body=new THREE.Mesh(new THREE.BoxGeometry(.65,.9,.45),mat(0xa879ff));
 body.position.y=.9;
 player.add(body);
 
-const head=new THREE.Mesh(
-new THREE.SphereGeometry(.27,16,16),
-new THREE.MeshStandardMaterial({color:0xe8dcff})
-);
+const head=new THREE.Mesh(new THREE.SphereGeometry(.27,16,16),mat(0xe8dcff));
 head.position.y=1.55;
 player.add(head);
 
-const legs=new THREE.Mesh(
-new THREE.BoxGeometry(.55,.45,.4),
-new THREE.MeshStandardMaterial({color:0x29223c})
-);
+const mask=new THREE.Mesh(new THREE.BoxGeometry(.5,.12,.08),mat(0x171522));
+mask.position.set(0,1.53,.24);
+player.add(mask);
+
+const legs=new THREE.Mesh(new THREE.BoxGeometry(.55,.45,.4),mat(0x29223c));
 legs.position.y=.25;
 player.add(legs);
 
@@ -203,24 +253,19 @@ let running=false;
 let objects=[];
 let speed=.25,jump=0,slide=0;
 let skin='violet';
+let lastSpawn=0,last=0;
+let best=Number(localStorage.snixBest||0);
 
-const colors={
-violet:0xa879ff,
-ice:0x8beaff,
-gold:0xffd66b
-};
+const colors={violet:0xa879ff,ice:0x8beaff,gold:0xffd66b};
 
 function updateUI(){
 document.getElementById('coins').textContent=coins;
 document.getElementById('score').textContent=Math.floor(score);
 }
 
-// BOUTIQUE
 function buy(id,cost){
 if(id===skin)return;
-
 let owned=JSON.parse(localStorage.snixOwned||'["violet"]');
-
 if(!owned.includes(id)){
 if(coins<cost){
 document.getElementById('message').textContent="Pas assez de pièces !";
@@ -231,206 +276,238 @@ owned.push(id);
 localStorage.snixCoins=coins;
 localStorage.snixOwned=JSON.stringify(owned);
 }
-
 skin=id;
 body.material.color.setHex(colors[id]);
-updateUI();
-
 document.getElementById('message').textContent="Skin équipé : "+id;
+updateUI();
 }
 
-// CONSTRUCTION D'UN TRAIN
-function createTrain(){
-const train=new THREE.Group();
+// TRAIN : LOCOMOTIVE OU WAGON
+function createTrain(kind){
+let g=new THREE.Group();
+let length=kind==='long'?13:kind==='short'?7:10;
+let base=mat(kind==='freight'?0x56606d:kind==='red'?0x8d3c50:0x39445c,.65,.3);
 
-const main=new THREE.Mesh(
-new THREE.BoxGeometry(1.65,2.8,11),
-new THREE.MeshStandardMaterial({
-color:0x393d50,metalness:.55,roughness:.35
-})
-);
-main.position.y=1.45;
-train.add(main);
+let shell=new THREE.Mesh(new THREE.BoxGeometry(1.7,2.8,length),base);
+shell.position.y=1.45;
+g.add(shell);
 
-// FACE AVANT
-const front=new THREE.Mesh(
-new THREE.BoxGeometry(1.7,1.1,.15),
-new THREE.MeshStandardMaterial({color:0x777d96,metalness:.6})
-);
-front.position.set(0,2.15,5.55);
-train.add(front);
+// Bande latérale
+let stripe=new THREE.Mesh(new THREE.BoxGeometry(1.73,.18,length-.2),purple);
+stripe.position.y=1.15;
+g.add(stripe);
 
-// VITRES
+// Vitres
+for(let z=-length/2+1;z<length/2;z+=2.2){
+for(let x of [-.86,.86]){
+let win=new THREE.Mesh(new THREE.BoxGeometry(.035,.65,1.25),mat(0x9bd5ed,.4,.2));
+win.position.set(x,2,z);
+g.add(win);
+}
+}
+
+// Face avant
+if(kind!=='freight'){
+let front=new THREE.Mesh(new THREE.BoxGeometry(1.75,1.1,.12),mat(0x788ba3,.5));
+front.position.set(0,2.1,length/2+.04);
+g.add(front);
 for(let x of [-.48,.48]){
-let windowMesh=new THREE.Mesh(
-new THREE.BoxGeometry(.55,.65,.06),
-new THREE.MeshStandardMaterial({
-color:0x91caff,metalness:.4,roughness:.15,
-emissive:0x10243b
-})
-);
-windowMesh.position.set(x,2.05,5.64);
-train.add(windowMesh);
-}
-
-// BANDE VIOLETTE
-const stripe=new THREE.Mesh(
-new THREE.BoxGeometry(1.68,.16,10.8),
-new THREE.MeshStandardMaterial({
-color:0xa879ff,emissive:0x32104e
-})
-);
-stripe.position.y=1.1;
-train.add(stripe);
-
-// PORTES LATÉRALES
-for(let side of [-.84,.84]){
-for(let z of [-3,-.8,1.4,3.6]){
-let door=new THREE.Mesh(
-new THREE.BoxGeometry(.04,1.8,1.6),
-new THREE.MeshStandardMaterial({color:0x62677b})
-);
-door.position.set(side,1.45,z);
-train.add(door);
+let light=new THREE.Mesh(new THREE.BoxGeometry(.22,.2,.08),new THREE.MeshBasicMaterial({color:0xffe6a1}));
+light.position.set(x,1.1,length/2+.12);
+g.add(light);
 }
 }
 
-// ROUES
-for(let side of [-.7,.7]){
-for(let z of [-4,-1,2,4]){
-let wheel=new THREE.Mesh(
-new THREE.CylinderGeometry(.22,.22,.16,12),
-new THREE.MeshStandardMaterial({color:0x111111,metalness:.5})
-);
+// Portes
+for(let z=-length/2+1.5;z<length/2;z+=3.5){
+let door=new THREE.Mesh(new THREE.BoxGeometry(.04,1.8,1.1),metal);
+door.position.set(.87,1.4,z);
+g.add(door);
+}
+
+// Roues
+for(let x of [-.65,.65]){
+for(let z=-length/2+1;z<length/2;z+=3){
+let wheel=new THREE.Mesh(new THREE.CylinderGeometry(.23,.23,.15,12),dark);
 wheel.rotation.z=Math.PI/2;
-wheel.position.set(side,.35,z);
-train.add(wheel);
+wheel.position.set(x,.35,z);
+g.add(wheel);
 }
 }
-
-return train;
+return g;
 }
 
 // OBSTACLES
-function createBarrier(){
-const group=new THREE.Group();
+function createObstacle(type){
+let g=new THREE.Group();
 
-const red=new THREE.MeshStandardMaterial({color:0xff416e});
-const metal=new THREE.MeshStandardMaterial({color:0x888899,metalness:.7});
-
-let block=new THREE.Mesh(
-new THREE.BoxGeometry(1.5,.65,.35),red
-);
-block.position.y=.5;
-group.add(block);
-
-for(let x of [-.55,.55]){
-let pole=new THREE.Mesh(
-new THREE.BoxGeometry(.12,.9,.12),metal
-);
+if(type==='low'){
+let board=new THREE.Mesh(new THREE.BoxGeometry(1.7,.65,.3),mat(0xf04e64));
+board.position.y=.55;
+g.add(board);
+for(let x of [-.65,.65]){
+let pole=new THREE.Mesh(new THREE.BoxGeometry(.13,.9,.13),metal);
 pole.position.set(x,.45,0);
-group.add(pole);
+g.add(pole);
+}
+}
+else if(type==='high'){
+let top=new THREE.Mesh(new THREE.BoxGeometry(1.8,.4,.4),mat(0xffb64e));
+top.position.y=2.1;
+g.add(top);
+for(let x of [-.78,.78]){
+let p=new THREE.Mesh(new THREE.BoxGeometry(.12,2.3,.12),metal);
+p.position.set(x,1.15,0);
+g.add(p);
+}
+}
+else if(type==='block'){
+let b=new THREE.Mesh(new THREE.BoxGeometry(1.6,1.7,1),mat(0xe65b69));
+b.position.y=.85;
+g.add(b);
+}
+else if(type==='work'){
+let box=new THREE.Mesh(new THREE.BoxGeometry(1.7,.9,1),mat(0xf29a39));
+box.position.y=.45;
+g.add(box);
+let stripe=new THREE.Mesh(new THREE.BoxGeometry(1.72,.15,1.02),mat(0x252535));
+stripe.position.y=.6;
+g.add(stripe);
+}
+return g;
 }
 
-return group;
-}
-
-// PIÈCE
+// PIÈCES
 function createCoin(){
-const coin=new THREE.Mesh(
-new THREE.TorusGeometry(.35,.1,8,16),
-new THREE.MeshStandardMaterial({
-color:0xffd45e,
-emissive:0x8a5800,
-metalness:.6
-})
-);
-coin.position.y=1;
-return coin;
+let g=new THREE.Group();
+let c=new THREE.Mesh(new THREE.TorusGeometry(.3,.095,8,18),gold);
+g.add(c);
+let center=new THREE.Mesh(new THREE.CircleGeometry(.18,16),mat(0xffe28a));
+center.position.z=.02;
+g.add(center);
+g.position.y=1;
+return g;
 }
 
-// APPARITION DES OBJETS
+function addObject(mesh,laneIndex,type,z){
+mesh.position.x=laneIndex*2;
+mesh.position.z=z;
+scene.add(mesh);
+objects.push({mesh,lane:laneIndex,type,done:false});
+}
+
+function spawnCoins(laneIndex,pattern){
+for(let i=0;i<pattern.count;i++){
+let y=pattern.arc?1+Math.sin(i/(pattern.count-1)*Math.PI)*1.5:1;
+let c=createCoin();
+c.position.y=y;
+addObject(c,laneIndex,'coin',-85-i*2.1);
+}
+}
+
 function spawn(){
-let laneIndex=Math.floor(Math.random()*3)-1;
+let lanes=[-1,0,1];
+let obstacleLane=lanes[Math.floor(Math.random()*3)];
 let roll=Math.random();
 
-let mesh,type;
-
 if(roll<.28){
-type='train';
-mesh=createTrain();
+let kind=['normal','long','short','red','freight'][Math.floor(Math.random()*5)];
+addObject(createTrain(kind),obstacleLane,'train',-88);
 }
-else if(roll<.65){
-type='barrier';
-mesh=createBarrier();
+else if(roll<.7){
+let types=['low','high','block','work'];
+let type=types[Math.floor(Math.random()*types.length)];
+addObject(createObstacle(type),obstacleLane,type,-85);
 }
 else{
-type='coin';
-mesh=createCoin();
+spawnCoins(obstacleLane,{count:9,arc:Math.random()>.5});
 }
 
-mesh.position.x=laneIndex*2;
-mesh.position.z=-85;
-
-scene.add(mesh);
-objects.push({
-mesh,
-lane:laneIndex,
-type,
-done:false
-});
+// Pièces supplémentaires sur une autre voie
+if(Math.random()>.25){
+let other=lanes.filter(x=>x!==obstacleLane)[Math.floor(Math.random()*2)];
+spawnCoins(other,{count:5,arc:false});
+}
 }
 
-// DÉMARRER
+// DÉMARRAGE
 function start(){
 document.getElementById('menu').style.display='none';
-
 objects.forEach(o=>scene.remove(o.mesh));
 objects=[];
-
 score=0;
 speed=.25;
 lane=0;
 jump=0;
 slide=0;
-
 player.position.y=0;
 running=true;
 lastSpawn=0;
 updateUI();
 }
 
-// FIN
 function end(){
 running=false;
+let finalScore=Math.floor(score);
+if(finalScore>best){
+best=finalScore;
+localStorage.snixBest=best;
+}
 document.getElementById('menu').style.display='grid';
 document.getElementById('message').textContent=
-"Partie terminée ! Score : "+Math.floor(score);
+"Partie terminée ! Score : "+finalScore+" • Record : "+best;
 }
 
-let lastSpawn=0,last=0;
+// COMMANDES
+function move(n){
+if(running)lane=Math.max(-1,Math.min(1,lane+n));
+}
+function doJump(){
+if(running&&jump<=0&&slide<=0)jump=.8;
+}
+function doSlide(){
+if(running&&jump<=0)slide=.65;
+}
+
+document.addEventListener('keydown',e=>{
+if(e.key==='ArrowLeft'||e.key==='a')move(-1);
+if(e.key==='ArrowRight'||e.key==='d')move(1);
+if(e.key==='ArrowUp'||e.key===' ')doJump();
+if(e.key==='ArrowDown')doSlide();
+});
+
+// GESTES TACTILES
+let touch=null;
+addEventListener('touchstart',e=>{
+touch=[e.touches[0].clientX,e.touches[0].clientY];
+},{passive:true});
+addEventListener('touchend',e=>{
+if(!touch)return;
+let dx=e.changedTouches[0].clientX-touch[0];
+let dy=e.changedTouches[0].clientY-touch[1];
+if(Math.abs(dx)>Math.abs(dy))move(dx>0?1:-1);
+else if(dy<0)doJump();
+else doSlide();
+touch=null;
+},{passive:true});
 
 // ANIMATION
 function animate(t){
 requestAnimationFrame(animate);
-
 let dt=Math.min((t-last)/16.67,2);
 last=t;
 
 if(running){
 score+=dt;
-speed=Math.min(.55,.25+score/5000);
+speed=Math.min(.65,.25+score/4000);
 
-// DÉPLACEMENT
 player.position.x+=(lane*2-player.position.x)*.2;
 
 // SAUT
 if(jump>0){
 jump-=dt*.035;
-player.position.y=Math.sin((1-jump/.7)*Math.PI)*1.8;
-}else{
-player.position.y=0;
-}
+player.position.y=Math.max(0,Math.sin((1-jump/.8)*Math.PI)*1.8);
+}else player.position.y=0;
 
 // GLISSADE
 if(slide>0){
@@ -442,48 +519,40 @@ body.scale.y=1;
 head.position.y=1.55;
 }
 
-// APPARITION
 lastSpawn+=dt;
-if(lastSpawn>55){
+if(lastSpawn>42){
 spawn();
 lastSpawn=0;
 }
 
-// OBJETS
+// OBJETS ET COLLISIONS
 for(let o of objects){
 o.mesh.position.z+=speed*dt;
+if(o.type==='coin')o.mesh.rotation.y+=.09*dt;
 
-if(o.type==='coin'){
-o.mesh.rotation.y+=.08*dt;
-}
-
-// COLLISIONS
-if(!o.done&&o.mesh.position.z>-.5&&o.mesh.position.z<3.2){
-if(o.lane===lane){
-
+let z=o.mesh.position.z;
+if(!o.done&&o.lane===lane&&z>-.5&&z<3.2){
 if(o.type==='coin'){
 o.done=true;
 coins++;
 localStorage.snixCoins=coins;
 updateUI();
 }
-else if(o.type==='train'){
+else if(o.type==='train'||o.type==='block'||o.type==='work'){
 o.done=true;
 end();
 }
-else if(o.type==='barrier'){
-if(jump<=0){
+else if(o.type==='low'){
 o.done=true;
-end();
-}else{
+if(jump<=.05)end();
+}
+else if(o.type==='high'){
 o.done=true;
-}
-}
+if(slide<=.05)end();
 }
 }
 }
 
-// NETTOYAGE
 objects=objects.filter(o=>{
 if(o.mesh.position.z>12){
 scene.remove(o.mesh);
@@ -492,15 +561,22 @@ return false;
 return true;
 });
 
-// DÉFILEMENT
+// DÉCOR QUI DÉFILE
 for(let m of lines){
 m.position.z+=speed*dt;
-if(m.position.z>8)m.position.z=-90;
+if(m.position.z>10)m.position.z=-150;
 }
-
+for(let s of sleepers){
+s.position.z+=speed*dt;
+if(s.position.z>10)s.position.z=-160;
+}
 for(let g of gantries){
 g.position.z+=speed*dt;
-if(g.position.z>15)g.position.z=-100;
+if(g.position.z>20)g.position.z=-150;
+}
+for(let s of scenery){
+s.position.z+=speed*dt;
+if(s.position.z>15)s.position.z=-155-Math.random()*10;
 }
 }
 
@@ -508,56 +584,13 @@ renderer.render(scene,camera);
 }
 
 requestAnimationFrame(animate);
+updateUI();
 
-// COMMANDES
-function move(n){
-if(running)lane=Math.max(-1,Math.min(1,lane+n));
-}
-
-function doJump(){
-if(running&&jump<=0&&slide<=0)jump=.7;
-}
-
-function doSlide(){
-if(running&&jump<=0)slide=.7;
-}
-
-document.addEventListener('keydown',e=>{
-if(e.key==='ArrowLeft'||e.key==='a')move(-1);
-if(e.key==='ArrowRight'||e.key==='d')move(1);
-if(e.key==='ArrowUp'||e.key===' ')doJump();
-if(e.key==='ArrowDown')doSlide();
-});
-
-// COMMANDES TACTILES
-let touch=null;
-
-addEventListener('touchstart',e=>{
-touch=[e.touches[0].clientX,e.touches[0].clientY];
-},{passive:true});
-
-addEventListener('touchend',e=>{
-if(!touch)return;
-
-let dx=e.changedTouches[0].clientX-touch[0];
-let dy=e.changedTouches[0].clientY-touch[1];
-
-if(Math.abs(dx)>Math.abs(dy))move(dx>0?1:-1);
-else if(dy<0)doJump();
-else doSlide();
-
-touch=null;
-},{passive:true});
-
-// REDIMENSIONNEMENT
 addEventListener('resize',()=>{
 camera.aspect=innerWidth/innerHeight;
 camera.updateProjectionMatrix();
 renderer.setSize(innerWidth,innerHeight);
 });
-
-updateUI();
 </script>
 </body>
 </html>
-
