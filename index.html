@@ -4,553 +4,509 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
-<title>SN1X RUNNER</title>
+<meta name="theme-color" content="#090711">
+<title>SN1X RUNNER 3D</title>
 <style>
 *{box-sizing:border-box}
-body{margin:0;background:#080810;color:white;font-family:Arial;overflow:hidden}
-canvas{display:block;width:100vw;height:100dvh;touch-action:none}
-#hud{position:absolute;top:12px;left:10px;right:10px;display:flex;justify-content:space-between;pointer-events:none}
-.badge{background:#171326dd;border:1px solid #9864ff;border-radius:10px;padding:9px;font-weight:bold;font-size:13px}
-#menu,#over{position:absolute;inset:0;background:#080810dd;display:flex;align-items:center;justify-content:center;text-align:center;padding:20px}
-.panel{width:100%;max-width:390px;background:#151321;border:1px solid #9864ff;border-radius:20px;padding:25px;box-shadow:0 0 30px #804cff55}
-h1{font-size:35px;margin:0 0 12px}
-.purple{color:#ae82ff}
-button{border:0;border-radius:12px;background:#8954f5;color:white;font-size:17px;font-weight:bold;padding:14px 25px;margin-top:12px}
-#count{position:absolute;top:42%;width:100%;text-align:center;font-size:85px;font-weight:1000;color:white;text-shadow:0 0 25px #a36aff;pointer-events:none}
-#controls{position:absolute;bottom:15px;left:10px;right:10px;display:none;justify-content:space-between;pointer-events:none}
-.controls button{pointer-events:auto;background:#171326dd;border:1px solid #9864ff;padding:12px 18px;font-size:22px;margin:3px}
-.hidden{display:none!important}
+html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#090711;color:white;font-family:Arial;touch-action:none}
+canvas{display:block}
+#hud{position:absolute;top:12px;left:0;width:100%;display:flex;justify-content:space-between;padding:0 12px;pointer-events:none}
+.stat{background:#100d20dd;border:1px solid #a855f7;padding:9px 12px;border-radius:10px;font-weight:bold}
+#title{position:absolute;top:17%;width:100%;text-align:center;pointer-events:none}
+h1{font-size:clamp(35px,10vw,62px);letter-spacing:4px;margin:0;text-shadow:0 0 20px #a855f7}
+#title p{letter-spacing:4px;color:#c4a0ff}
+#message{position:absolute;top:42%;width:100%;text-align:center;font-size:65px;font-weight:1000;text-shadow:0 0 25px #a855f7;pointer-events:none}
+button{color:white;font-weight:bold;border:1px solid #c084fc;background:linear-gradient(135deg,#7c3aed,#32105e);border-radius:13px}
+#start,#restart{position:absolute;top:60%;left:50%;transform:translateX(-50%);padding:15px 38px;font-size:18px}
+#restart{display:none}
+#controls{position:absolute;bottom:14px;width:100%;display:flex;justify-content:space-around;pointer-events:none}
+.ctrl{pointer-events:auto;width:61px;height:56px;font-size:24px;background:#171023dd}
+#hint{position:absolute;bottom:78px;width:100%;text-align:center;font-size:11px;color:#cbb6e9;pointer-events:none}
 </style>
 </head>
 <body>
-
-<canvas id="game"></canvas>
-
 <div id="hud">
- <div class="badge">SCORE <span id="score">0</span></div>
- <div class="badge">NO COIN 🔱</div>
- <div class="badge">RECORD <span id="best">0</span></div>
+ <div class="stat">SCORE : <span id="score">0</span></div>
+ <div class="stat">RECORD : <span id="best">0</span></div>
 </div>
-
-<div id="count" class="hidden">3</div>
-
+<div id="title"><h1>SN1X RUNNER</h1><p>3D · NO COIN EDITION</p></div>
+<div id="message">PRÊT ?</div>
+<button id="start">JOUER</button>
+<button id="restart">REJOUER</button>
+<div id="hint">GLISSE POUR BOUGER · ↑ SAUTER · ↓ GLISSER</div>
 <div id="controls">
- <div class="controls">
-  <button id="left">◀</button>
-  <button id="right">▶</button>
- </div>
- <div class="controls">
-  <button id="slide">▼</button>
-  <button id="jump">▲</button>
- </div>
+ <button class="ctrl" id="left">←</button>
+ <button class="ctrl" id="jump">↑</button>
+ <button class="ctrl" id="slide">↓</button>
+ <button class="ctrl" id="right">→</button>
 </div>
 
-<div id="menu">
- <div class="panel">
-  <h1>SN1X <span class="purple">RUNNER</span></h1>
-  <p>MODE <b class="purple">NO COIN</b></p>
-  <p>Évite les trains et les obstacles.</p>
-  <p>Saute les petites barrières et glisse sous les portiques.</p>
-  <p><b>Toucher une pièce = GAME OVER.</b></p>
-  <button id="play">JOUER</button>
- </div>
-</div>
+<script type="module">
+import * as THREE from
+"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js";
 
-<div id="over" class="hidden">
- <div class="panel">
-  <h1>GAME OVER</h1>
-  <p id="reason"></p>
-  <p>Score : <b id="final">0</b></p>
-  <button id="retry">REJOUER</button>
- </div>
-</div>
+const scoreUI=document.querySelector("#score");
+const bestUI=document.querySelector("#best");
+const message=document.querySelector("#message");
+const startButton=document.querySelector("#start");
+const restartButton=document.querySelector("#restart");
 
-<script>
-(function(){
-"use strict";
+let best=Number(localStorage.getItem("snix3DBest")||0);
+bestUI.textContent=best;
 
-const canvas=document.getElementById("game");
-const ctx=canvas.getContext("2d");
+const scene=new THREE.Scene();
+scene.background=new THREE.Color(0x100b20);
+scene.fog=new THREE.Fog(0x100b20,35,125);
 
-const $=id=>document.getElementById(id);
+const camera=new THREE.PerspectiveCamera(
+ 65,innerWidth/innerHeight,.1,180
+);
+camera.position.set(0,6.5,12);
+camera.lookAt(0,1,-12);
 
-let W=0,H=0,D=1;
-function resize(){
- D=Math.min(window.devicePixelRatio||1,1.5);
- W=innerWidth;H=innerHeight;
- canvas.width=W*D;canvas.height=H*D;
- ctx.setTransform(D,0,0,D,0,0);
+const renderer=new THREE.WebGLRenderer({
+ antialias:true,
+ powerPreference:"high-performance"
+});
+renderer.setPixelRatio(Math.min(devicePixelRatio,1.5));
+renderer.setSize(innerWidth,innerHeight);
+renderer.shadowMap.enabled=false;
+document.body.prepend(renderer.domElement);
+
+scene.add(new THREE.HemisphereLight(0xc9b5ff,0x21142e,2));
+
+const mainLight=new THREE.DirectionalLight(0xffffff,2);
+mainLight.position.set(-5,12,8);
+scene.add(mainLight);
+
+const purpleLight=new THREE.PointLight(0x9b42ff,35,45);
+purpleLight.position.set(0,5,-12);
+scene.add(purpleLight);
+
+const mat=(color,roughness=.8,metalness=0)=>
+ new THREE.MeshStandardMaterial({color,roughness,metalness});
+
+const asphalt=mat(0x292631);
+const concrete=mat(0x494451);
+const railMat=mat(0xb9b8c5,.3,.8);
+const dark=mat(0x151321);
+const purple=mat(0x762bd0);
+const neon=mat(0xc17aff,.3,.3);
+const white=mat(0xe9e2f5);
+const orange=mat(0xf07825);
+const glass=mat(0x54437b,.25,.3);
+
+function box(parent,x,y,z,w,h,d,material){
+ const mesh=new THREE.Mesh(
+  new THREE.BoxGeometry(w,h,d),material
+ );
+ mesh.position.set(x,y,z);
+ parent.add(mesh);
+ return mesh;
 }
-window.addEventListener("resize",resize);
-resize();
 
-let running=false;
-let lane=1;
-let score=0;
-let best=Number(localStorage.getItem("snixBest")||0);
-$("best").textContent=best;
+function cylinder(parent,x,y,z,r1,r2,h,material){
+ const mesh=new THREE.Mesh(
+  new THREE.CylinderGeometry(r1,r2,h,8),material
+ );
+ mesh.position.set(x,y,z);
+ parent.add(mesh);
+ return mesh;
+}
 
+const ground=box(scene,0,-.35,-50,13,.5,150,asphalt);
+
+const laneX=[-2.5,0,2.5];
+const PLAYER_Z=5;
+const trackParts=[];
+
+// Trois voies et leurs rails
+for(const x of laneX){
+ for(const side of [-.85,.85]){
+  const rail=box(scene,x+side,.08,-50,.13,.18,150,railMat);
+  trackParts.push(rail);
+ }
+}
+
+// Traverses qui défilent
+const sleepers=[];
+for(let i=0;i<38;i++){
+ const mesh=box(scene,0,-.04,-i*3,9,.12,.55,concrete);
+ sleepers.push(mesh);
+}
+
+// Bordures de quai
+for(const side of [-1,1]){
+ box(scene,side*6.3,.12,-45,1,.25,145,concrete);
+ box(scene,side*5.8,.28,-45,.08,.08,145,neon);
+}
+
+// Textures graffiti dessinées localement
+function graffitiTexture(text){
+ const c=document.createElement("canvas");
+ c.width=512;c.height=256;
+ const g=c.getContext("2d");
+ g.fillStyle="#21172f";g.fillRect(0,0,512,256);
+ g.fillStyle="#8e45d4";g.font="bold 100px Arial";
+ g.fillText(text,25,155);
+ g.strokeStyle="#d6a5ff";g.lineWidth=7;
+ g.strokeRect(12,12,488,232);
+ const texture=new THREE.CanvasTexture(c);
+ return new THREE.MeshStandardMaterial({map:texture});
+}
+
+// Bâtiments réutilisés au fil de la course
+const scenery=[];
+function createBuilding(side,z){
+ const group=new THREE.Group();
+ const w=4+Math.random()*4;
+ const h=7+Math.random()*13;
+ const buildingMat=mat(
+  [0x211b31,0x30253f,0x252b3e,0x352943][Math.floor(Math.random()*4)]
+ );
+ box(group,0,h/2,0,w,h,4,buildingMat);
+ box(group,0,h,0,w+.15,.25,4.2,neon);
+
+ // Fenêtres
+ for(let row=0;row<Math.floor(h/2);row++){
+  for(let col=0;col<3;col++){
+   if(Math.random()>.25){
+    box(group,-w/2+.8+col*(w-1.3)/3,
+     1.2+row*1.7,2.04,.45,.75,.08,
+     Math.random()>.5?glass:dark);
+   }
+  }
+ }
+
+ // Graffiti sur la façade proche
+ if(Math.random()>.45){
+  const sign=new THREE.Mesh(
+   new THREE.PlaneGeometry(w*.7,1.4),
+   graffitiTexture("SN1X")
+  );
+  sign.position.set(0,2,2.06);
+  group.add(sign);
+ }
+
+ group.position.set(side*(8+w/2),0,z);
+ scene.add(group);
+ scenery.push({group,side});
+}
+
+for(let i=0;i<16;i++){
+ createBuilding(-1,-i*13-12);
+ createBuilding(1,-i*13-12);
+}
+
+// Lampadaires
+const lamps=[];
+for(let i=0;i<18;i++){
+ for(const side of [-1,1]){
+  const group=new THREE.Group();
+  cylinder(group,0,2.5,0,.10,.14,5,dark);
+  box(group,side*.8,4.9,0,1.8,.12,.16,railMat);
+  const bulb=new THREE.Mesh(
+   new THREE.SphereGeometry(.18,8,8),neon
+  );
+  bulb.position.set(side*1.55,4.8,0);
+  group.add(bulb);
+  group.position.set(side*7,0,-i*12);
+  scene.add(group);
+  lamps.push(group);
+ }
+}
+
+// Gare de départ
+const station=new THREE.Group();
+scene.add(station);
+
+box(station,0,8,-14,18,.5,32,dark);
+for(let x of [-8,8]){
+ box(station,x,5,-14,.4,6,30,concrete);
+ box(station,x,8.35,-14,.65,.25,30,neon);
+}
+box(station,0,7.5,-14,15,.3,30,concrete);
+
+// Panneau de gare
+box(station,0,5,-5,7,1.5,.25,dark);
+box(station,0,5,-4.82,6.8,1.1,.08,purple);
+
+// Trains stationnés
+function createTrain(parent,x,z,length=28){
+ const group=new THREE.Group();
+ box(group,0,2,0,3.8,4,length,dark);
+ box(group,0,3.75,0,3.7,.3,length-.5,purple);
+ for(let i=0;i<Math.floor(length/3);i++){
+  box(group,-1.92,2.7,-length/2+2+i*3,.08,1.4,.15,railMat);
+  box(group,1.92,2.7,-length/2+2+i*3,.08,1.4,.15,railMat);
+  box(group,0,2.7,-length/2+2+i*3,3.9,.12,.1,neon);
+ }
+ group.position.set(x,0,z);
+ parent.add(group);
+ return group;
+}
+createTrain(station,-7,-15,28);
+createTrain(station,7,-15,28);
+
+// Panneaux de quai
+for(let side of [-1,1]){
+ box(station,side*5,2,-8,.15,4,.15,railMat);
+ box(station,side*5,4,-8,2,.8,.2,purple);
+}
+
+// Ninja 3D
+const player=new THREE.Group();
+scene.add(player);
+player.position.set(0,0,PLAYER_Z);
+
+const ninjaBody=new THREE.Group();
+player.add(ninjaBody);
+
+const black=mat(0x171323);
+const suit=mat(0x54258c);
+const eyeMat=mat(0xf0caff,.2);
+
+box(ninjaBody,0,1.45,0,.85,1.05,.48,suit);
+box(ninjaBody,0,2.35,0,.78,.72,.68,black);
+box(ninjaBody,0,2.48,.36,.78,.14,.04,purple);
+box(ninjaBody,.2,2.34,.36,.18,.06,.04,eyeMat);
+box(ninjaBody,-.2,2.34,.36,.18,.06,.04,eyeMat);
+box(ninjaBody,0,1.95,.28,.9,.13,.08,neon);
+
+// Membres animés
+const limbs=[];
+function limb(x,y,length){
+ const pivot=new THREE.Group();
+ pivot.position.set(x,y,0);
+ ninjaBody.add(pivot);
+ box(pivot,0,-length/2,0,.28,length,.3,black);
+ limbs.push(pivot);
+ return pivot;
+}
+const armL=limb(-.57,1.85,.85);
+const armR=limb(.57,1.85,.85);
+const legL=limb(-.25,.95,.9);
+const legR=limb(.25,.95,.9);
+
+let state="menu";
+let lane=1,jump=0,slide=0,runTime=0;
+let elapsed=0,score=0,speed=17,spawnTimer=0;
 let obstacles=[];
-let speed=.38;
-let spawnTimer=0;
-let jumpTime=0;
-let slideTime=0;
-let countdown=0;
-let last=0;
-let elapsed=0;
+let lastTime=0;
 
-const rand=n=>Math.floor(Math.random()*n);
+// Objets de jeu
+function makeObstacle(type,laneIndex,z){
+ const group=new THREE.Group();
+ const x=laneX[laneIndex];
+
+ if(type==="barrier"){
+  box(group,0,.65,0,2,.85,.35,orange);
+  for(let i=0;i<4;i++){
+   const stripe=box(group,-.75+i*.5,.65,.2,.16,.9,.05,white);
+   stripe.rotation.z=.45;
+  }
+ }
+ if(type==="overhead"){
+  box(group,0,2.15,0,2.6,.25,.4,neon);
+  box(group,-1.15,1.1,0,.2,2,.4,purple);
+  box(group,1.15,1.1,0,.2,2,.4,purple);
+ }
+ if(type==="train"){
+  box(group,0,1.8,0,2.2,3.6,13,dark);
+  box(group,0,3.1,-.2,2.15,.25,12.5,purple);
+  for(let i=0;i<4;i++){
+   box(group,-1.12,2.3,-5+i*3,.08,1,.15,neon);
+   box(group,1.12,2.3,-5+i*3,.08,1,.15,neon);
+  }
+  box(group,0,.3,6.5,2.25,.2,.2,neon);
+ }
+ if(type==="coin"){
+  const coin=new THREE.Mesh(
+   new THREE.TorusGeometry(.48,.12,8,20),
+   mat(0xffcc33,.2,.7)
+  );
+  coin.position.y=1.3;
+  group.add(coin);
+ }
+ group.position.set(x,0,z);
+ scene.add(group);
+ obstacles.push({group,type,lane:laneIndex});
+}
+
+function spawnOne(){
+ // Un seul élément à la fois, avec un espacement variable.
+ const l=Math.floor(Math.random()*3);
+ const r=Math.random();
+ const type=r<.36?"barrier":r<.64?"train":r<.84?"overhead":"coin";
+ makeObstacle(type,l,-105);
+}
 
 function start(){
- running=false;
+ state="countdown";
+ elapsed=0;score=0;speed=17;spawnTimer=2;
+ lane=1;jump=slide=runTime=0;
+ obstacles.forEach(o=>scene.remove(o.group));
  obstacles=[];
- lane=1;
- score=0;
- speed=.38;
- spawnTimer=.7;
- jumpTime=0;
- slideTime=0;
- countdown=3.5;
- elapsed=0;
-
- $("score").textContent="0";
- $("menu").classList.add("hidden");
- $("over").classList.add("hidden");
- $("controls").style.display="flex";
- $("count").classList.remove("hidden");
- $("count").textContent="3";
+ player.position.x=0;
+ station.visible=true;
+ message.style.display="block";
+ message.textContent="3";
+ startButton.style.display="none";
+ restartButton.style.display="none";
+ document.querySelector("#title").style.display="none";
 }
 
-function end(reason){
- if(!running)return;
- running=false;
- $("controls").style.display="none";
- $("count").classList.add("hidden");
- $("reason").textContent=reason;
- $("final").textContent=Math.floor(score);
- best=Math.max(best,Math.floor(score));
- localStorage.setItem("snixBest",best);
- $("best").textContent=best;
- $("over").classList.remove("hidden");
-}
-
-function move(d){
- if(running)lane=Math.max(0,Math.min(2,lane+d));
-}
-function jump(){
- if(running&&jumpTime<=0&&slideTime<=0)jumpTime=.85;
-}
-function slide(){
- if(running&&slideTime<=0&&jumpTime<=0)slideTime=.7;
-}
-
-$("left").onclick=()=>move(-1);
-$("right").onclick=()=>move(1);
-$("jump").onclick=jump;
-$("slide").onclick=slide;
-$("play").onclick=start;
-$("retry").onclick=start;
-
-window.addEventListener("keydown",e=>{
- if(e.key==="ArrowLeft"||e.key==="a")move(-1);
- if(e.key==="ArrowRight"||e.key==="d")move(1);
- if(e.key==="ArrowUp"||e.key===" ")jump();
- if(e.key==="ArrowDown")slide();
-});
-
-let touch=null;
-canvas.addEventListener("touchstart",e=>{
- const t=e.changedTouches[0];
- touch={x:t.clientX,y:t.clientY};
-},{passive:true});
-
-canvas.addEventListener("touchend",e=>{
- if(!touch)return;
- const t=e.changedTouches[0];
- const dx=t.clientX-touch.x;
- const dy=t.clientY-touch.y;
- if(Math.max(Math.abs(dx),Math.abs(dy))>25){
-  if(Math.abs(dx)>Math.abs(dy))move(dx>0?1:-1);
-  else if(dy<0)jump();
-  else slide();
- }
- touch=null;
-},{passive:true});
-
-/* OBSTACLES */
-
-function add(type,laneNo,z){
- obstacles.push({
-  type:type,lane:laneNo,z:z,checked:false
- });
-}
-
-function spawn(){
- const l=rand(3);
- const patterns=rand(5);
-
- if(patterns===0){
-  add("low",l,0);
-  add("coin",(l+1)%3,0);
- }else if(patterns===1){
-  add("train",l,0);
-  add("low",(l+1)%3,0);
- }else if(patterns===2){
-  add("high",l,0);
-  add("coin",(l+2)%3,0);
- }else if(patterns===3){
-  add("low",l,0);
-  add("train",(l+1)%3,0);
- }else{
-  add("coin",l,0);
-  add("high",(l+1)%3,0);
+function gameOver(){
+ state="over";
+ message.style.display="block";
+ message.textContent="GAME OVER";
+ restartButton.style.display="block";
+ if(Math.floor(score)>best){
+  best=Math.floor(score);
+  localStorage.setItem("snix3DBest",best);
+  bestUI.textContent=best;
  }
 }
 
-/* PERSPECTIVE */
-
-function project(l,z){
- const horizon=H*.29;
- const bottom=H*.91;
- const depth=Math.max(0,Math.min(1,z));
- const p=1-depth;
- const y=horizon+(bottom-horizon)*p;
- const spread=W*.075+W*.28*p;
- const x=W/2+(l-1)*spread;
- const scale=.18+.95*p;
- return {x:x,y:y,s:scale};
+function move(dir){
+ if(state!=="playing")return;
+ lane=Math.max(0,Math.min(2,lane+dir));
 }
-
-/* TEXTURES */
-
-const groundPattern=document.createElement("canvas");
-groundPattern.width=128;groundPattern.height=128;
-const gc=groundPattern.getContext("2d");
-gc.fillStyle="#33343d";
-gc.fillRect(0,0,128,128);
-for(let i=0;i<350;i++){
- gc.fillStyle=i%2?"#555762":"#22232b";
- gc.fillRect(Math.random()*128,Math.random()*128,2,2);
+function doJump(){
+ if(state==="playing"&&jump<=0&&slide<=0)jump=.8;
 }
-const groundTexture=ctx.createPattern(groundPattern,"repeat");
-
-const railPattern=document.createElement("canvas");
-railPattern.width=32;railPattern.height=64;
-const rc=railPattern.getContext("2d");
-rc.fillStyle="#655044";rc.fillRect(0,0,32,64);
-rc.fillStyle="#9a7962";rc.fillRect(2,0,28,5);
-const sleeperTexture=ctx.createPattern(railPattern,"repeat");
-
-function polygon(points,color){
- ctx.fillStyle=color;
- ctx.beginPath();
- ctx.moveTo(points[0][0],points[0][1]);
- for(let i=1;i<points.length;i++)ctx.lineTo(points[i][0],points[i][1]);
- ctx.closePath();ctx.fill();
+function doSlide(){
+ if(state==="playing"&&slide<=0&&jump<=0)slide=.65;
 }
-
-/* DECOR */
-
-function drawWorld(){
- const horizon=H*.29;
-
- const sky=ctx.createLinearGradient(0,0,0,H);
- sky.addColorStop(0,"#778da8");
- sky.addColorStop(.5,"#b2a7b6");
- sky.addColorStop(1,"#30303b");
- ctx.fillStyle=sky;ctx.fillRect(0,0,W,H);
-
- // Bâtiments
- for(let side of [-1,1]){
-  for(let i=0;i<8;i++){
-   const z=(i/8);
-   const y=horizon-z*H*.15;
-   const bh=H*(.12+z*.16);
-   const bw=W*(.08+z*.10);
-   const x=side<0?W*.02+z*W*.18:W*.98-z*W*.18-bw;
-
-   ctx.fillStyle=["#343746","#484252","#555565"][i%3];
-   ctx.fillRect(x,y-bh,bw,bh);
-
-   for(let wy=y-bh+12;wy<y-8;wy+=22){
-    for(let wx=x+8;wx<x+bw-8;wx+=20){
-     ctx.fillStyle="#a9c5d0";
-     ctx.fillRect(wx,wy,9,12);
-    }
-   }
-
-   ctx.fillStyle="#a66aff";
-   ctx.font="bold 13px Arial";
-   ctx.fillText("SN1X",x+5,y-bh+bh*.7);
-  }
- }
-
- // Sol
- polygon([
-  [W*.28,horizon],[W*.72,horizon],[W,H],[0,H]
- ],"#393b45");
-
- ctx.fillStyle=groundTexture;
- ctx.fillRect(W*.25,horizon,W*.5,H-horizon);
-
- // Rails
- for(let l=0;l<3;l++){
-  const top=W*.5+(l-1)*W*.025;
-  const bottom=W*.5+(l-1)*W*.29;
-
-  for(let side of [-1,1]){
-   const tx=top+side*W*.018;
-   const bx=bottom+side*W*.13;
-
-   ctx.strokeStyle="#b6bbc3";
-   ctx.lineWidth=4;
-   ctx.beginPath();
-   ctx.moveTo(tx,horizon);
-   ctx.lineTo(bx,H);
-   ctx.stroke();
-
-   ctx.strokeStyle="#555b66";
-   ctx.lineWidth=1;
-   ctx.stroke();
-  }
- }
-
- // Traverses
- for(let i=0;i<18;i++){
-  const p=(i/18+elapsed*.45)%1;
-  const y=horizon+(H-horizon)*p;
-  const spread=W*.025+W*.25*p;
-  ctx.strokeStyle="#80604b";
-  ctx.lineWidth=2+5*p;
-  ctx.beginPath();
-  ctx.moveTo(W/2-spread,y);
-  ctx.lineTo(W/2+spread,y);
-  ctx.stroke();
- }
-}
-
-/* NINJA */
-
-function drawPlayer(){
- const x=W/2+(lane-1)*W*.27;
- const base=H*.83;
- const jump=jumpTime>0?Math.sin((1-jumpTime/.85)*Math.PI)*H*.16:0;
- const sliding=slideTime>0;
- const t=elapsed*13;
- const run=Math.sin(t)*13;
-
- ctx.save();
- ctx.translate(x,base-jump);
-
- // Ombre
- ctx.fillStyle="#0007";
- ctx.beginPath();
- ctx.ellipse(0,10,25,8,0,0,Math.PI*2);
- ctx.fill();
-
- if(sliding){
-  ctx.rotate(-.25);
-  ctx.fillStyle="#171522";
-  ctx.fillRect(-24,-28,48,25);
-  ctx.fillStyle="#a66aff";
-  ctx.fillRect(-23,-25,46,5);
-  ctx.fillStyle="#24212e";
-  ctx.beginPath();ctx.arc(22,-30,14,0,Math.PI*2);ctx.fill();
- }else{
-  // Jambes animées
-  ctx.strokeStyle="#171522";
-  ctx.lineWidth=10;
-  ctx.lineCap="round";
-  ctx.beginPath();
-  ctx.moveTo(-8,-32);ctx.lineTo(-12+run*.45,-8);
-  ctx.moveTo(8,-32);ctx.lineTo(12-run*.45,-8);
-  ctx.stroke();
-
-  // Bras
-  ctx.strokeStyle="#25212f";
-  ctx.lineWidth=9;
-  ctx.beginPath();
-  ctx.moveTo(-15,-65);ctx.lineTo(-25-run*.4,-43);
-  ctx.moveTo(15,-65);ctx.lineTo(25+run*.4,-43);
-  ctx.stroke();
-
-  // Corps
-  ctx.fillStyle="#171522";
-  ctx.fillRect(-17,-75,34,45);
-  ctx.fillStyle="#a66aff";
-  ctx.fillRect(-17,-69,34,6);
-  ctx.fillStyle="#eee";
-  ctx.font="bold 10px Arial";
-  ctx.fillText("SN1X",-14,-48);
-
-  // Tête
-  ctx.fillStyle="#171522";
-  ctx.beginPath();ctx.arc(0,-91,16,0,Math.PI*2);ctx.fill();
-
-  ctx.fillStyle="#a66aff";
-  ctx.fillRect(-16,-94,32,7);
-
-  ctx.fillStyle="white";
-  ctx.fillRect(-8,-90,5,3);
-  ctx.fillRect(4,-90,5,3);
- }
-
- ctx.restore();
-}
-
-/* OBSTACLES */
-
-function drawObstacle(o){
- const p=project(o.lane,o.z);
- const x=p.x,y=p.y,s=p.s;
-
- ctx.save();
- ctx.translate(x,y);
- ctx.scale(s,s);
-
- if(o.type==="coin"){
-  ctx.fillStyle="#ffcc35";
-  ctx.strokeStyle="#fff0a0";
-  ctx.lineWidth=4;
-  ctx.beginPath();ctx.arc(0,-35,15,0,Math.PI*2);
-  ctx.fill();ctx.stroke();
-  ctx.fillStyle="#9a6515";
-  ctx.font="bold 18px Arial";
-  ctx.fillText("$",-5,-29);
- }
-
- if(o.type==="low"){
-  ctx.fillStyle="#24232c";
-  ctx.fillRect(-35,-35,70,30);
-  ctx.fillStyle="#e9b942";
-  for(let i=0;i<5;i++){
-   ctx.save();ctx.translate(-35+i*16,-35);
-   ctx.rotate(-.6);
-   ctx.fillRect(0,0,8,30);
-   ctx.restore();
-  }
-  ctx.strokeStyle="#a66aff";
-  ctx.lineWidth=4;
-  ctx.strokeRect(-35,-35,70,30);
- }
-
- if(o.type==="high"){
-  ctx.fillStyle="#24232c";
-  ctx.fillRect(-42,-100,9,100);
-  ctx.fillRect(33,-100,9,100);
-  ctx.fillStyle="#e9b942";
-  ctx.fillRect(-42,-100,84,12);
-  ctx.fillStyle="#a66aff";
-  ctx.fillRect(-42,-88,84,5);
- }
-
- if(o.type==="train"){
-  ctx.fillStyle="#252c3b";
-  ctx.fillRect(-48,-120,96,120);
-  ctx.fillStyle="#a66aff";
-  ctx.fillRect(-48,-85,96,9);
-  ctx.fillStyle="#83c7e9";
-  ctx.fillRect(-36,-108,25,35);
-  ctx.fillRect(11,-108,25,35);
-  ctx.fillStyle="#ddd";
-  ctx.fillRect(-38,-12,76,6);
-  ctx.fillStyle="#ffdc6b";
-  ctx.fillRect(-35,-5,12,5);
-  ctx.fillRect(23,-5,12,5);
- }
-
- ctx.restore();
-}
-
-/* COLLISIONS */
-
-function collisions(){
- for(const o of obstacles){
-  if(o.checked||o.z<.88)continue;
-  if(o.lane!==lane)continue;
-
-  o.checked=true;
-
-  if(o.type==="coin"){
-   end("NO COIN : tu as touché une pièce !");
-   return;
-  }
-  if(o.type==="train"){
-   end("Tu as percuté un train !");
-   return;
-  }
-  if(o.type==="low"&&jumpTime<=.12){
-   end("Tu n'as pas sauté la barrière !");
-   return;
-  }
-  if(o.type==="high"&&slideTime<=.12){
-   end("Tu devais glisser sous le portique !");
-   return;
-  }
- }
-}
-
-/* BOUCLE */
 
 function update(dt){
- elapsed+=dt;
+ runTime+=dt;
 
- if(!running)return;
-
- if(countdown>0){
-  countdown-=dt;
-  $("count").textContent=countdown>2.5?"3":countdown>1.5?"2":countdown>.5?"1":"GO !";
-  if(countdown<=0){
-   $("count").classList.add("hidden");
-   running=true;
+ if(state==="countdown"){
+  elapsed+=dt;
+  const n=3.5-elapsed;
+  message.textContent=n>2.5?"3":n>1.5?"2":n>.5?"1":"GO!";
+  if(n<=0){
+   state="playing";
+   station.visible=false;
+   message.style.display="none";
   }
-  return;
  }
 
- score+=dt*speed*100;
- $("score").textContent=Math.floor(score);
+ if(state==="playing"){
+  elapsed+=dt;
+  speed=Math.min(30,17+elapsed*.18);
+  score+=dt*10;
+  scoreUI.textContent=Math.floor(score);
 
- speed=Math.min(.65,speed+dt*.002);
- jumpTime=Math.max(0,jumpTime-dt);
- slideTime=Math.max(0,slideTime-dt);
+  player.position.x+=(laneX[lane]-player.position.x)*Math.min(1,dt*12);
 
- spawnTimer-=dt;
- if(spawnTimer<=0){
-  spawn();
-  spawnTimer=1.65;
+  if(jump>0)jump=Math.max(0,jump-dt);
+  if(slide>0)slide=Math.max(0,slide-dt);
+
+  const jumpHeight=jump>0?Math.sin((.8-jump)/.8*Math.PI)*2.1:0;
+  ninjaBody.position.y=jumpHeight;
+  ninjaBody.scale.y=slide>0?.55:1;
+  ninjaBody.position.y+=slide>0?-.55:0;
+
+  limbs[0].rotation.x=Math.sin(runTime*12)*.7;
+  limbs[1].rotation.x=-Math.sin(runTime*12)*.7;
+  limbs[2].rotation.x=-Math.sin(runTime*12)*.8;
+  limbs[3].rotation.x=Math.sin(runTime*12)*.8;
+
+  // Rails et traverses
+  for(const s of sleepers){
+   s.position.z+=speed*dt;
+   if(s.position.z>12)s.position.z-=114;
+  }
+
+  // Bâtiments et lampadaires
+  for(const item of scenery){
+   item.group.position.z+=speed*dt;
+   if(item.group.position.z>15){
+    item.group.position.z-=208;
+   }
+  }
+  for(const lamp of lamps){
+   lamp.position.z+=speed*dt;
+   if(lamp.position.z>15)lamp.position.z-=216;
+  }
+
+  // Génération progressive, pas de vagues synchronisées
+  spawnTimer-=dt;
+  if(spawnTimer<=0){
+   spawnOne();
+   spawnTimer=1.0+Math.random()*1.25;
+  }
+
+  for(const o of obstacles){
+   o.group.position.z+=speed*dt;
+   const dz=Math.abs(o.group.position.z-PLAYER_Z);
+   if(o.lane===lane&&dz<1.5){
+    if(o.type==="coin"||o.type==="train"||
+       (o.type==="barrier"&&jump<=.05)||
+       (o.type==="overhead"&&slide<=.05)){
+     gameOver();
+     break;
+    }
+   }
+  }
+
+  obstacles=obstacles.filter(o=>{
+   if(o.group.position.z>18){
+    scene.remove(o.group);
+    return false;
+   }
+   return true;
+  });
  }
 
- for(const o of obstacles)o.z+=dt*speed;
-
- obstacles=obstacles.filter(o=>o.z<1.12);
-
- collisions();
+ // Caméra stable qui suit légèrement le ninja
+ camera.position.x+=(player.position.x*.22-camera.position.x)*dt*2;
+ camera.lookAt(player.position.x*.18,1,-12);
 }
 
-function draw(){
- drawWorld();
-
- for(const o of obstacles){
-  drawObstacle(o);
- }
-
- if(running)drawPlayer();
- else if(!$("menu").classList.contains("hidden")||
-         !$("over").classList.contains("hidden")){
-  drawPlayer();
- }
-}
-
-function loop(now){
- const dt=Math.min((now-last)/1000||0,.04);
- last=now;
+function animate(time){
+ requestAnimationFrame(animate);
+ const dt=Math.min((time-lastTime)/1000||0,.04);
+ lastTime=time;
  update(dt);
- draw();
- requestAnimationFrame(loop);
+ renderer.render(scene,camera);
 }
+requestAnimationFrame(animate);
 
-requestAnimationFrame(loop);
+startButton.addEventListener("click",start);
+restartButton.addEventListener("click",start);
+document.querySelector("#left").addEventListener("pointerdown",()=>move(-1));
+document.querySelector("#right").addEventListener("pointerdown",()=>move(1));
+document.querySelector("#jump").addEventListener("pointerdown",doJump);
+document.querySelector("#slide").addEventListener("pointerdown",doSlide);
 
+addEventListener("keydown",e=>{
+ if(e.key==="ArrowLeft"||e.key==="a")move(-1);
+ if(e.key==="ArrowRight"||e.key==="d")move(1);
+ if(e.key==="ArrowUp"||e.key===" ")doJump();
+ if(e.key==="ArrowDown"||e.key==="s")doSlide();
+ if(e.key==="Enter"&&(state==="menu"||state==="over"))start();
+});
+
+let tx=0,ty=0;
+renderer.domElement.addEventListener("pointerdown",e=>{
+ tx=e.clientX;ty=e.clientY;
+});
+renderer.domElement.addEventListener("pointerup",e=>{
+ const dx=e.clientX-tx,dy=e.clientY-ty;
+ if(Math.max(Math.abs(dx),Math.abs(dy))<25)return;
+ if(Math.abs(dx)>Math.abs(dy))move(dx>0?1:-1);
+ else if(dy<0)doJump();else doSlide();
+});
+
+addEventListener("resize",()=>{
+ camera.aspect=innerWidth/innerHeight;
+ camera.updateProjectionMatrix();
+ renderer.setSize(innerWidth,innerHeight);
+ renderer.setPixelRatio(Math.min(devicePixelRatio,1.5));
+});
 })();
 </script>
 </body>
